@@ -1,0 +1,22 @@
+{
+  "eventType": "Complaint",
+  "mail": {
+    "messageId": "msg-complaint-001",
+    "source": "newsletter@functorful.net",
+    "destination": ["user@example.com"],
+    "commonHeaders": {
+      "from": ["Functorful Newsletter <newsletter@functorful.net>"],
+      "to": ["user@example.com"],
+      "subject": "April newsletter"
+    }
+  },
+  "complaint": {
+    "complainedRecipients": [
+      {
+        "emailAddress": "user@example.com"
+      }
+    ],
+    "complaintSubType": null,
+    "complaintFeedbackType": "abuse"
+  }
+}

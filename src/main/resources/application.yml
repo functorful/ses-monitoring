@@ -1,0 +1,10 @@
+micronaut:
+  application:
+    name: ses-monitoring
+  serde:
+    deserialization:
+      ignore-unknown: true
+
+ses-monitoring:
+  slack:
+    webhook-url: ${SLACK_WEBHOOK_URL}

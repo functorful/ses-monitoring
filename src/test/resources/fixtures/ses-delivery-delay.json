@@ -1,0 +1,23 @@
+{
+  "eventType": "DeliveryDelay",
+  "mail": {
+    "messageId": "msg-delay-001",
+    "source": "noreply@functorful.net",
+    "destination": ["slow@example.com"],
+    "commonHeaders": {
+      "from": ["Functorful <noreply@functorful.net>"],
+      "to": ["slow@example.com"],
+      "subject": "Password reset"
+    }
+  },
+  "deliveryDelay": {
+    "delayType": "TransientCommunicationFailure",
+    "delayedRecipients": [
+      {
+        "emailAddress": "slow@example.com",
+        "status": "4.4.1",
+        "diagnosticCode": "smtp; 421 4.4.1 Connection timed out"
+      }
+    ]
+  }
+}

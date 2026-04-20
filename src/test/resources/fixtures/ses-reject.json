@@ -1,0 +1,16 @@
+{
+  "eventType": "Reject",
+  "mail": {
+    "messageId": "msg-reject-001",
+    "source": "noreply@functorful.net",
+    "destination": ["recipient@example.com"],
+    "commonHeaders": {
+      "from": ["Functorful <noreply@functorful.net>"],
+      "to": ["recipient@example.com"],
+      "subject": "Important update"
+    }
+  },
+  "reject": {
+    "reason": "Bad content"
+  }
+}

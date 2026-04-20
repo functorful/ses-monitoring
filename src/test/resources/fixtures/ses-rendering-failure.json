@@ -1,0 +1,17 @@
+{
+  "eventType": "Rendering Failure",
+  "mail": {
+    "messageId": "msg-render-001",
+    "source": "noreply@functorful.net",
+    "destination": ["recipient@example.com"],
+    "commonHeaders": {
+      "from": ["Functorful <noreply@functorful.net>"],
+      "to": ["recipient@example.com"],
+      "subject": "Your invoice"
+    }
+  },
+  "failure": {
+    "templateName": "invoice-template-v2",
+    "errorMessage": "Attribute 'invoiceNumber' is not present in the rendering data"
+  }
+}

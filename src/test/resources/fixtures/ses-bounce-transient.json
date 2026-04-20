@@ -1,0 +1,24 @@
+{
+  "eventType": "Bounce",
+  "mail": {
+    "messageId": "msg-bounce-trans-001",
+    "source": "noreply@functorful.net",
+    "destination": ["full-mailbox@example.com"],
+    "commonHeaders": {
+      "from": ["Functorful <noreply@functorful.net>"],
+      "to": ["full-mailbox@example.com"],
+      "subject": "Weekly digest"
+    }
+  },
+  "bounce": {
+    "bounceType": "Transient",
+    "bounceSubType": "MailboxFull",
+    "bouncedRecipients": [
+      {
+        "emailAddress": "full-mailbox@example.com",
+        "status": "4.2.2",
+        "diagnosticCode": "smtp; 452 4.2.2 Mailbox full"
+      }
+    ]
+  }
+}
