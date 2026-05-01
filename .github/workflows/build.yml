@@ -14,6 +14,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
 
+    permissions:
+      id-token: write
+      contents: read
+
     steps:
       - uses: actions/checkout@v4
 
@@ -27,6 +31,15 @@ jobs:
 
       - name: Build and test
         run: ./gradlew --build-cache build
+
+      - name: Configure AWS credentials (public ECR)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::879090019401:role/functorful/dev/github-ci-public-ecr-pull
+          aws-region: us-east-1
+
+      - name: Login to public ECR
+        run: aws ecr-public get-login-password --region us-east-1 | docker login --username AWS --password-stdin public.ecr.aws
 
       - name: Build native Docker image
         run: ./gradlew --build-cache optimizedDockerBuildNative
@@ -61,6 +74,7 @@ jobs:
     runs-on: ubuntu-latest
 
     permissions:
+      id-token: write
       contents: read
       packages: write
 
@@ -76,6 +90,15 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure AWS credentials (public ECR)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::879090019401:role/functorful/dev/github-ci-public-ecr-pull
+          aws-region: us-east-1
+
+      - name: Login to public ECR
+        run: aws ecr-public get-login-password --region us-east-1 | docker login --username AWS --password-stdin public.ecr.aws
 
       - name: Build native Docker image
         env:
