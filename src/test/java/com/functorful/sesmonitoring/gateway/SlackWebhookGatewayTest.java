@@ -2,6 +2,8 @@ package com.functorful.sesmonitoring.gateway;
 
 import com.functorful.sesmonitoring.model.AlertMessage;
 import com.functorful.sesmonitoring.model.AlertMessage.Severity;
+import io.micronaut.core.type.Argument;
+import io.micronaut.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -13,6 +15,7 @@ import java.io.IOException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -32,11 +35,13 @@ class SlackWebhookGatewayTest {
     @Mock
     HttpResponse<String> httpResponse;
 
+    private final JsonMapper jsonMapper = JsonMapper.createDefault();
+
     SlackWebhookGateway gateway;
 
     @BeforeEach
     void setUp() {
-        gateway = new SlackWebhookGateway(httpClient, WEBHOOK_URL);
+        gateway = new SlackWebhookGateway(httpClient, jsonMapper, WEBHOOK_URL);
     }
 
     @Test
@@ -85,12 +90,28 @@ class SlackWebhookGatewayTest {
     }
 
     @Test
-    void buildsPayloadWithEscapedContent() {
-        String text = "Line 1\nLine \"2\" with \\backslash";
+    void buildsPayloadAsValidJsonWithControlCharacters() throws IOException {
+        String text = "Line 1\r\nLine \"2\"\twith \\backslash";
 
         String payload = gateway.buildPayload(text);
 
-        assertThat(payload).isEqualTo("{\"text\":\"Line 1\\nLine \\\"2\\\" with \\\\backslash\"}");
+        Map<String, Object> parsed = jsonMapper.readValue(payload, Argument.mapOf(String.class, Object.class));
+        assertThat(parsed)
+                .containsEntry("text", text)
+                .containsEntry("unfurl_links", false)
+                .containsEntry("unfurl_media", false);
+    }
+
+    @Test
+    void truncatesOversizedSlackText() throws IOException {
+        String text = "x".repeat(SlackWebhookGateway.MAX_SLACK_TEXT_LENGTH + 100);
+
+        String payload = gateway.buildPayload(text);
+
+        Map<String, Object> parsed = jsonMapper.readValue(payload, Argument.mapOf(String.class, Object.class));
+        assertThat((String) parsed.get("text"))
+                .hasSize(SlackWebhookGateway.MAX_SLACK_TEXT_LENGTH)
+                .endsWith("…");
     }
 
     @Test

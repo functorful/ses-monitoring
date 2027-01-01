@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -109,6 +110,104 @@ class MessageFormatterTest {
         assertThatThrownBy(() -> formatter.format(event))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Unsupported event type: Send");
+    }
+
+    @Test
+    void escapesSlackMarkupInUntrustedFields() {
+        SesEvent event = bounceEvent(
+                "msg-1",
+                "Hello <!channel> <https://evil.example|click> & more",
+                "550 <!here> & <bad>"
+        );
+
+        AlertMessage alert = formatter.format(event);
+
+        assertThat(alert.body())
+                .contains("Hello &lt;!channel&gt; &lt;https://evil.example|click&gt; &amp; more")
+                .contains("550 &lt;!here&gt; &amp; &lt;bad&gt;")
+                .doesNotContain("<!channel>")
+                .doesNotContain("<!here>")
+                .doesNotContain("<https://evil.example");
+    }
+
+    @Test
+    void replacesBackticksInInlineCodeFields() {
+        SesEvent event = bounceEvent("msg`id", "Subject", "550 `code` injection");
+
+        AlertMessage alert = formatter.format(event);
+
+        assertThat(alert.body())
+                .contains("*Message ID:* `msg'id`")
+                .contains("— `550 'code' injection`")
+                .doesNotContain("`code`");
+    }
+
+    @Test
+    void normalizesControlCharactersInFields() {
+        SesEvent event = bounceEvent("msg-1", "Hello\r\n*Fake:*\tline", "550 5.1.1");
+
+        AlertMessage alert = formatter.format(event);
+
+        assertThat(alert.body()).contains("*Subject:* Hello *Fake:* line");
+    }
+
+    @Test
+    void truncatesOversizedFields() {
+        String subject = "a".repeat(MessageFormatter.MAX_FIELD_LENGTH + 100);
+        SesEvent event = bounceEvent("msg-1", subject, "550 5.1.1");
+
+        AlertMessage alert = formatter.format(event);
+
+        assertThat(alert.body())
+                .contains("*Subject:* " + "a".repeat(MessageFormatter.MAX_FIELD_LENGTH - 1) + "…");
+    }
+
+    @Test
+    void escapesMarkupInRenderingFailureError() {
+        SesEvent event = new SesEvent(
+                "Rendering Failure",
+                null,
+                null,
+                null,
+                null,
+                null,
+                new SesEvent.Failure("Missing <!channel> & value", "template")
+        );
+
+        AlertMessage alert = formatter.format(event);
+
+        assertThat(alert.body())
+                .contains("Missing &lt;!channel&gt; &amp; value")
+                .doesNotContain("<!channel>");
+    }
+
+    private SesEvent bounceEvent(String messageId, String subject, String diagnosticCode) {
+        return new SesEvent(
+                "Bounce",
+                new SesEvent.Mail(
+                        messageId,
+                        "sender@example.com",
+                        List.of("recipient@example.com"),
+                        new SesEvent.CommonHeaders(
+                                List.of("sender@example.com"),
+                                List.of("recipient@example.com"),
+                                subject
+                        )
+                ),
+                new SesEvent.Bounce(
+                        "Permanent",
+                        "General",
+                        List.of(new SesEvent.BouncedRecipient(
+                                "recipient@example.com",
+                                "5.1.1",
+                                diagnosticCode
+                        ))
+                ),
+                null,
+                null,
+                null,
+                null
+        );
     }
 
     private SesEvent loadEvent(String path) throws IOException {
