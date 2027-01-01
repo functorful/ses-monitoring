@@ -1,6 +1,7 @@
 package com.functorful.sesmonitoring.gateway;
 
 import com.functorful.sesmonitoring.model.AlertMessage;
+import com.functorful.sesmonitoring.util.TextTruncator;
 import io.micronaut.context.annotation.Value;
 import io.micronaut.json.JsonMapper;
 import jakarta.inject.Singleton;
@@ -70,15 +71,48 @@ public class SlackWebhookGateway implements MessageGateway {
     }
 
     String buildPayload(String text) throws IOException {
-        String truncated = text.length() > MAX_SLACK_TEXT_LENGTH
-                ? text.substring(0, MAX_SLACK_TEXT_LENGTH - 1) + "…"
-                : text;
+        String truncated = truncateSlackText(text);
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("text", truncated);
         payload.put("unfurl_links", false);
         payload.put("unfurl_media", false);
         return jsonMapper.writeValueAsString(payload);
+    }
+
+    private String truncateSlackText(String text) {
+        if (text.length() <= MAX_SLACK_TEXT_LENGTH) {
+            return text;
+        }
+
+        String candidate = TextTruncator.truncate(text, MAX_SLACK_TEXT_LENGTH);
+        int cut = candidate.length() - TextTruncator.TRUNCATION_MARKER.length();
+        cut = adjustForOpenCodeSpan(text, cut);
+        cut = adjustForHtmlEntity(text, cut);
+        return text.substring(0, cut) + TextTruncator.TRUNCATION_MARKER;
+    }
+
+    private int adjustForOpenCodeSpan(String text, int cut) {
+        int backticks = 0;
+        int lastBacktick = -1;
+        for (int i = 0; i < cut; i++) {
+            if (text.charAt(i) == '`') {
+                backticks++;
+                lastBacktick = i;
+            }
+        }
+        return backticks % 2 == 1 ? lastBacktick : cut;
+    }
+
+    private int adjustForHtmlEntity(String text, int cut) {
+        int amp = text.lastIndexOf('&', cut - 1);
+        if (amp >= 0 && cut - amp <= 4) {
+            int semicolon = text.indexOf(';', amp);
+            if (semicolon >= cut) {
+                return amp;
+            }
+        }
+        return cut;
     }
 
     private String severityEmoji(AlertMessage.Severity severity) {

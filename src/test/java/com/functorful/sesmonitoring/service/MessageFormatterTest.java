@@ -3,6 +3,7 @@ package com.functorful.sesmonitoring.service;
 import com.functorful.sesmonitoring.model.AlertMessage;
 import com.functorful.sesmonitoring.model.AlertMessage.Severity;
 import com.functorful.sesmonitoring.model.SesEvent;
+import com.functorful.sesmonitoring.util.TextTruncator;
 import io.micronaut.json.JsonMapper;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
@@ -17,6 +18,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @MicronautTest
 class MessageFormatterTest {
+
+    private static final String MESSAGE_ID = "msg-1";
+    private static final String DIAGNOSTIC_CODE = "550 5.1.1";
+    private static final String SENDER = "sender@example.com";
+    private static final String RECIPIENT = "recipient@example.com";
 
     @Inject
     MessageFormatter formatter;
@@ -115,7 +121,7 @@ class MessageFormatterTest {
     @Test
     void escapesSlackMarkupInUntrustedFields() {
         SesEvent event = bounceEvent(
-                "msg-1",
+                MESSAGE_ID,
                 "Hello <!channel> <https://evil.example|click> & more",
                 "550 <!here> & <bad>"
         );
@@ -123,11 +129,20 @@ class MessageFormatterTest {
         AlertMessage alert = formatter.format(event);
 
         assertThat(alert.body())
-                .contains("Hello &lt;!channel&gt; &lt;https://evil.example|click&gt; &amp; more")
-                .contains("550 &lt;!here&gt; &amp; &lt;bad&gt;")
+                .contains("*Subject:* `Hello &lt;!channel&gt; &lt;https://evil.example|click&gt; &amp; more`")
+                .contains("— `550 &lt;!here&gt; &amp; &lt;bad&gt;`")
                 .doesNotContain("<!channel>")
                 .doesNotContain("<!here>")
                 .doesNotContain("<https://evil.example");
+    }
+
+    @Test
+    void wrapsUntrustedFormattingCharactersInCodeSpans() {
+        SesEvent event = bounceEvent(MESSAGE_ID, "*Fake:* _label_ ~strike~", DIAGNOSTIC_CODE);
+
+        AlertMessage alert = formatter.format(event);
+
+        assertThat(alert.body()).contains("*Subject:* `*Fake:* _label_ ~strike~`");
     }
 
     @Test
@@ -144,22 +159,47 @@ class MessageFormatterTest {
 
     @Test
     void normalizesControlCharactersInFields() {
-        SesEvent event = bounceEvent("msg-1", "Hello\r\n*Fake:*\tline", "550 5.1.1");
+        SesEvent event = bounceEvent(MESSAGE_ID, "Hello\r\n*Fake:*\tline", DIAGNOSTIC_CODE);
 
         AlertMessage alert = formatter.format(event);
 
-        assertThat(alert.body()).contains("*Subject:* Hello *Fake:* line");
+        assertThat(alert.body()).contains("*Subject:* `Hello *Fake:* line`");
+    }
+
+    @Test
+    void normalizesUnicodeControlAndFormatCharactersInFields() {
+        SesEvent event = bounceEvent(MESSAGE_ID, "Hello\u0085\u2028\u2029\u202Eworld", DIAGNOSTIC_CODE);
+
+        AlertMessage alert = formatter.format(event);
+
+        assertThat(alert.body()).contains("*Subject:* `Hello world`");
     }
 
     @Test
     void truncatesOversizedFields() {
         String subject = "a".repeat(MessageFormatter.MAX_FIELD_LENGTH + 100);
-        SesEvent event = bounceEvent("msg-1", subject, "550 5.1.1");
+        SesEvent event = bounceEvent(MESSAGE_ID, subject, DIAGNOSTIC_CODE);
 
         AlertMessage alert = formatter.format(event);
 
         assertThat(alert.body())
-                .contains("*Subject:* " + "a".repeat(MessageFormatter.MAX_FIELD_LENGTH - 1) + "…");
+                .contains("*Subject:* `"
+                        + "a".repeat(MessageFormatter.MAX_FIELD_LENGTH - 1)
+                        + TextTruncator.TRUNCATION_MARKER + "`");
+    }
+
+    @Test
+    void truncatesWithoutSplittingSurrogatePairs() {
+        String subject = "a".repeat(MessageFormatter.MAX_FIELD_LENGTH - 2) + "😀tail";
+        SesEvent event = bounceEvent(MESSAGE_ID, subject, DIAGNOSTIC_CODE);
+
+        AlertMessage alert = formatter.format(event);
+
+        assertThat(alert.body())
+                .contains("*Subject:* `"
+                        + "a".repeat(MessageFormatter.MAX_FIELD_LENGTH - 2)
+                        + TextTruncator.TRUNCATION_MARKER + "`")
+                .doesNotContain("\uD83D");
     }
 
     @Test
@@ -177,7 +217,7 @@ class MessageFormatterTest {
         AlertMessage alert = formatter.format(event);
 
         assertThat(alert.body())
-                .contains("Missing &lt;!channel&gt; &amp; value")
+                .contains("*Error:* `Missing &lt;!channel&gt; &amp; value`")
                 .doesNotContain("<!channel>");
     }
 
@@ -186,11 +226,11 @@ class MessageFormatterTest {
                 "Bounce",
                 new SesEvent.Mail(
                         messageId,
-                        "sender@example.com",
-                        List.of("recipient@example.com"),
+                        SENDER,
+                        List.of(RECIPIENT),
                         new SesEvent.CommonHeaders(
-                                List.of("sender@example.com"),
-                                List.of("recipient@example.com"),
+                                List.of(SENDER),
+                                List.of(RECIPIENT),
                                 subject
                         )
                 ),
@@ -198,7 +238,7 @@ class MessageFormatterTest {
                         "Permanent",
                         "General",
                         List.of(new SesEvent.BouncedRecipient(
-                                "recipient@example.com",
+                                RECIPIENT,
                                 "5.1.1",
                                 diagnosticCode
                         ))

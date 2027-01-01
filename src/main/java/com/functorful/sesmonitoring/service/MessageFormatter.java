@@ -3,6 +3,7 @@ package com.functorful.sesmonitoring.service;
 import com.functorful.sesmonitoring.model.AlertMessage;
 import com.functorful.sesmonitoring.model.AlertMessage.Severity;
 import com.functorful.sesmonitoring.model.SesEvent;
+import com.functorful.sesmonitoring.util.TextTruncator;
 import jakarta.inject.Singleton;
 
 import java.util.List;
@@ -13,7 +14,7 @@ import java.util.stream.Collectors;
 public class MessageFormatter {
 
     static final int MAX_FIELD_LENGTH = 500;
-    private static final Pattern CONTROL_CHARACTERS = Pattern.compile("\\p{Cntrl}+");
+    private static final Pattern CONTROL_CHARACTERS = Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+");
 
     public AlertMessage format(SesEvent event) {
         return switch (event.eventType()) {
@@ -40,7 +41,7 @@ public class MessageFormatter {
             for (SesEvent.BouncedRecipient recipient : bounce.bouncedRecipients()) {
                 body.append("  - %s".formatted(field(recipient.emailAddress())));
                 if (recipient.diagnosticCode() != null) {
-                    body.append(" — `%s`".formatted(code(recipient.diagnosticCode())));
+                    body.append(" — %s".formatted(field(recipient.diagnosticCode())));
                 }
                 body.append("\n");
             }
@@ -95,7 +96,7 @@ public class MessageFormatter {
             for (SesEvent.DelayedRecipient recipient : delay.delayedRecipients()) {
                 body.append("  - %s".formatted(field(recipient.emailAddress())));
                 if (recipient.diagnosticCode() != null) {
-                    body.append(" — `%s`".formatted(code(recipient.diagnosticCode())));
+                    body.append(" — %s".formatted(field(recipient.diagnosticCode())));
                 }
                 body.append("\n");
             }
@@ -137,7 +138,7 @@ public class MessageFormatter {
             body.append("*Subject:* %s\n".formatted(field(mail.commonHeaders().subject())));
         }
 
-        body.append("*Message ID:* `%s`\n".formatted(code(mail.messageId())));
+        body.append("*Message ID:* %s\n".formatted(field(mail.messageId())));
     }
 
     private String field(String value) {
@@ -146,17 +147,16 @@ public class MessageFormatter {
         }
 
         String normalized = CONTROL_CHARACTERS.matcher(value).replaceAll(" ").trim();
-        String truncated = normalized.length() > MAX_FIELD_LENGTH
-                ? normalized.substring(0, MAX_FIELD_LENGTH - 1) + "…"
-                : normalized;
+        if (normalized.isEmpty()) {
+            return "";
+        }
 
-        return truncated
+        String truncated = TextTruncator.truncate(normalized, MAX_FIELD_LENGTH);
+        String escaped = truncated
                 .replace("&", "&amp;")
                 .replace("<", "&lt;")
-                .replace(">", "&gt;");
-    }
-
-    private String code(String value) {
-        return field(value).replace("`", "'");
+                .replace(">", "&gt;")
+                .replace("`", "'");
+        return "`%s`".formatted(escaped);
     }
 }

@@ -2,6 +2,7 @@ package com.functorful.sesmonitoring.gateway;
 
 import com.functorful.sesmonitoring.model.AlertMessage;
 import com.functorful.sesmonitoring.model.AlertMessage.Severity;
+import com.functorful.sesmonitoring.util.TextTruncator;
 import io.micronaut.core.type.Argument;
 import io.micronaut.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,8 +18,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.as;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -109,9 +112,50 @@ class SlackWebhookGatewayTest {
         String payload = gateway.buildPayload(text);
 
         Map<String, Object> parsed = jsonMapper.readValue(payload, Argument.mapOf(String.class, Object.class));
-        assertThat((String) parsed.get("text"))
+        assertThat(parsed)
+                .extractingByKey("text", as(STRING))
                 .hasSize(SlackWebhookGateway.MAX_SLACK_TEXT_LENGTH)
-                .endsWith("…");
+                .endsWith(TextTruncator.TRUNCATION_MARKER);
+    }
+
+    @Test
+    void truncatesWithoutSplittingSurrogatePairs() throws IOException {
+        String text = "x".repeat(SlackWebhookGateway.MAX_SLACK_TEXT_LENGTH - 2) + "😀tail";
+
+        String payload = gateway.buildPayload(text);
+
+        Map<String, Object> parsed = jsonMapper.readValue(payload, Argument.mapOf(String.class, Object.class));
+        assertThat(parsed)
+                .extractingByKey("text", as(STRING))
+                .hasSize(SlackWebhookGateway.MAX_SLACK_TEXT_LENGTH - 1)
+                .endsWith(TextTruncator.TRUNCATION_MARKER)
+                .doesNotContain("\uD83D");
+    }
+
+    @Test
+    void truncatesWithoutSplittingHtmlEntities() throws IOException {
+        String prefix = "a".repeat(SlackWebhookGateway.MAX_SLACK_TEXT_LENGTH - 3);
+        String text = prefix + "&lt;tail";
+
+        String payload = gateway.buildPayload(text);
+
+        Map<String, Object> parsed = jsonMapper.readValue(payload, Argument.mapOf(String.class, Object.class));
+        assertThat(parsed)
+                .extractingByKey("text", as(STRING))
+                .isEqualTo(prefix + TextTruncator.TRUNCATION_MARKER);
+    }
+
+    @Test
+    void truncatesWithoutLeavingAnOpenCodeSpan() throws IOException {
+        String prefix = "a".repeat(SlackWebhookGateway.MAX_SLACK_TEXT_LENGTH - 5);
+        String text = prefix + "`code`tail";
+
+        String payload = gateway.buildPayload(text);
+
+        Map<String, Object> parsed = jsonMapper.readValue(payload, Argument.mapOf(String.class, Object.class));
+        assertThat(parsed)
+                .extractingByKey("text", as(STRING))
+                .isEqualTo(prefix + TextTruncator.TRUNCATION_MARKER);
     }
 
     @Test
